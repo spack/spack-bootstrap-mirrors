@@ -49,16 +49,18 @@ jobs:
           git -C "$1" checkout -q FETCH_HEAD
         }
         checkout . "$GITHUB_REPOSITORY" "$GITHUB_SHA"
-        checkout spack spack/spack "$SPACK_COMMIT"
+        # Not in ./spack: with Python 3.11 and older, the subprocesses of Spack on
+        # macOS would import that directory as the spack package.
+        checkout spack-core spack/spack "$SPACK_COMMIT"
         checkout spack-packages spack/spack-packages "$PACKAGES_COMMIT"
-        echo "$PWD/spack/bin" >> "$GITHUB_PATH"
-        spack/bin/spack repo set --destination "$PWD/spack-packages" builtin
+        echo "$PWD/spack-core/bin" >> "$GITHUB_PATH"
+        spack-core/bin/spack repo set --destination "$PWD/spack-packages" builtin
 
     - name: Build
       run: |
         mkdir build
         docker run --rm -e SPACK_COLOR -e PYTHONUNBUFFERED \
-          -v "$PWD/spack:/spack:ro" -v "$PWD/spack-packages:/spack-packages:ro" \
+          -v "$PWD/spack-core:/spack:ro" -v "$PWD/spack-packages:/spack-packages:ro" \
           -v "$PWD/linux:/linux:ro" -v "$PWD/build:/build" \
           "$LINUX_IMAGE" /linux/build.sh
 
@@ -75,7 +77,7 @@ jobs:
       run: |
         docker run --rm -e SPACK_COLOR -e PYTHONUNBUFFERED -e GITHUB_ACTOR -e GITHUB_TOKEN -e OCI_MIRROR \
           -e SPACK_ENV=/build/env -e SPACK_DISABLE_LOCAL_CONFIG=1 -e SPACK_USER_CACHE_PATH=/tmp/spack \
-          -v "$PWD/spack:/spack:ro" -v "$PWD/spack-packages:/spack-packages:ro" \
+          -v "$PWD/spack-core:/spack:ro" -v "$PWD/spack-packages:/spack-packages:ro" \
           -v "$PWD/push.sh:/push.sh:ro" -v "$PWD/build:/build" \
           "$LINUX_IMAGE" sh -c 'PATH="/spack/bin:$PATH" /push.sh'
 

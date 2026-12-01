@@ -33,16 +33,13 @@ workflow.
 [`ghcr.io/spack/linux-gnu`](https://github.com/spack/gitlab-runners) image and
 installs the environment [`linux/spack.yaml`](linux/spack.yaml). The image is the
 runtime of AlmaLinux 8 (bash, coreutils and glibc 2.28) with GCC 14 and the tools
-Spack needs, all built from source by Spack. On top of that the build depends on:
+Spack needs, all built from source by Spack.
 
-- the source tarballs of CPython listed in [`linux/python.sha256`](linux/python.sha256).
-  The interpreters are built without optional modules and are used only to compile
-  `clingo`. Spack replaces them with the Python of the host when it bootstraps.
-- the sources Spack fetches for the packages it builds, verified by the checksums
-  in spack-packages.
-
-Nothing else is downloaded: no distribution packages, no pre-built Python, and Spack
-itself does not have to bootstrap, since the image already has `clingo`.
+Everything else is built from source by Spack too, including the Python
+interpreters. Those are built without optional modules and are only used to compile
+`clingo`: Spack replaces them with the Python of the host when it bootstraps. There
+are no distribution packages or pre-built interpreters, and Spack itself does not
+have to bootstrap, since the image already has `clingo`.
 
 ### macOS
 

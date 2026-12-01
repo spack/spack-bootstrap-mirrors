@@ -1,9 +1,19 @@
-# The Linux bootstrap binaries. build.sh adds a clingo-bootstrap per interpreter
-# of python.sha256, the externals of the image, and the target.
+# The Linux bootstrap binaries. build.sh adds the externals of the image and the
+# target, and replaces each python below with a clingo-bootstrap built for it.
 spack:
   view: false
 
   specs:
+  - python@3.6
+  - python@3.7
+  - python@3.8
+  - python@3.9
+  - python@3.10
+  - python@3.11
+  - python@3.12
+  - python@3.13
+  - python@3.14
+  - python@3.15
   - gnupg
   - patchelf
 
@@ -24,6 +34,15 @@ spack:
     builtin: /spack-packages/repos/spack_repo/builtin
 
   packages:
+    python:
+      # Only used to compile clingo: no optional modules, and the iconv of glibc,
+      # as libiconv would add gettext.
+      variants: ~bz2 ~crypt ~ctypes ~curses ~dbm ~libxml2 ~lzma ~pyexpat ~readline ~sqlite3 ~ssl ~uuid ~zlib ~zstd
+      prefer: ['^[virtuals=iconv] glibc']
+      # Spack still runs on the deprecated 3.6 to 3.9.
+      deprecation:
+        allow:
+        - severity: critical
     # re2c@3.1: needs python to build, so it would be built once per interpreter.
     re2c:
       prefer: ['@3.0']
