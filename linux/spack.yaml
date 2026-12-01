@@ -1,0 +1,29 @@
+# The Linux bootstrap binaries. build.sh adds a clingo-bootstrap per interpreter
+# of python.sha256, the externals of the image, and the target.
+spack:
+  view: false
+
+  specs:
+  - gnupg
+  - patchelf
+
+  concretizer:
+    # One clingo-bootstrap per python.
+    unify: false
+    reuse: false
+
+  config:
+    install_tree:
+      root: /build/store
+      # Room to relocate the binaries to a long install prefix.
+      padded_length: 256
+    # The default is in /spack, which is mounted read-only.
+    source_cache: /tmp/source-cache
+
+  repos:
+    builtin: /spack-packages/repos/spack_repo/builtin
+
+  packages:
+    # re2c@3.1: needs python to build, so it would be built once per interpreter.
+    re2c:
+      prefer: ['@3.0']
