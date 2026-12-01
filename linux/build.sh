@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs the environment spack.yaml, then a clingo for each of its interpreters,
-# and pushes clingo, GnuPG and patchelf to the build cache /build/mirror.
+# and pushes clingo and GnuPG to the build cache /build/mirror.
 #
 # Runs in ghcr.io/spack/linux-gnu: gcc and the tools Spack needs, built from
 # source by Spack on AlmaLinux 8's glibc 2.28, which becomes the minimum glibc
@@ -27,7 +27,7 @@ spack external find --not-buildable "$@" gawk gmake curl
 target=$(uname -m)
 spack config add "packages:all:require:[target=$target]"
 
-# The interpreters, GnuPG and patchelf.
+# The interpreters and GnuPG.
 spack install --fail-fast
 
 # Replace each interpreter with a clingo built for it. The interpreter becomes

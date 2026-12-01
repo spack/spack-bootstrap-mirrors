@@ -7,7 +7,6 @@ binaries built in this repository:
 
 1. `clingo`: needed to concretize specs
 2. `GnuPG`: needed to sign and verify binaries
-3. `patchelf`: needed to relocate binaries on `linux`
 
 ## Supported platforms
 
@@ -17,8 +16,7 @@ Platform | Compatibility | Compiler | Architecture | Python
 `darwin` | `macOS 11` or later | `Apple Clang` | `x86_64`, `aarch64` | 3.8-3.15
 
 `clingo` is a Python extension, so it is built once per Python version. It links
-`libstdc++` statically. `GnuPG` and `patchelf` are built once per platform and
-architecture.
+`libstdc++` statically. `GnuPG` is built once per platform and architecture.
 
 ## How the binaries are built
 
@@ -53,8 +51,8 @@ so that it does not link to `libintl` of the runner.
 The `metadata` job merges the binaries into one build cache, and
 [`metadata.py`](metadata.py) writes the metadata of a bootstrapping source for it.
 `metadata.yaml` lists the sha256 sum of every binary by DAG hash, which is what Spack
-verifies before it installs one. `clingo.json`, `gnupg.json` and `patchelf.json` have
-the same sums for versions of Spack that do not read them from `metadata.yaml`.
+verifies before it installs one. `clingo.json` and `gnupg.json` have the same sums
+for versions of Spack that do not read them from `metadata.yaml`.
 
 The `test` job then runs [`test.sh`](test.sh), which bootstraps Spack from these
 binaries alone. To try the `bootstrap` artifact of a workflow run yourself:

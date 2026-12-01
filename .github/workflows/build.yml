@@ -1,6 +1,6 @@
 name: build
 
-# Builds clingo, GnuPG and patchelf, and collects them in one build cache with the
+# Builds clingo and GnuPG, and collects them in one build cache with the
 # metadata Spack needs to bootstrap from it. A v* tag also publishes the build cache
 # to GitHub Packages and drafts a release.
 

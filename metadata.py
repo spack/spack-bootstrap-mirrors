@@ -3,8 +3,8 @@
 
 Usage: spack python metadata.py [--url URL] [--tarball URL] MIRROR DIRECTORY
 
-``metadata.yaml`` lists the sha256 sum of each binary by DAG hash. ``clingo.json``, ``gnupg.json``
-and ``patchelf.json`` are for versions of Spack that do not read the sums from ``metadata.yaml``.
+``metadata.yaml`` lists the sha256 sum of each binary by DAG hash. ``clingo.json`` and
+``gnupg.json`` are for versions of Spack that do not read the sums from ``metadata.yaml``.
 """
 
 import argparse
@@ -12,7 +12,7 @@ import glob
 import gzip
 import json
 import os
-from typing import Dict, List
+from typing import Dict
 
 import spack.deptypes as dt
 import spack.spec
@@ -32,7 +32,7 @@ sha256:
 """
 
 #: Name of the json file of each root spec
-JSON_FILES = {"clingo-bootstrap": "clingo", "gnupg": "gnupg", "patchelf": "patchelf"}
+JSON_FILES = {"clingo-bootstrap": "clingo", "gnupg": "gnupg"}
 
 
 def read_mirror(mirror: str) -> Dict[spack.spec.Spec, str]:
@@ -54,12 +54,13 @@ def json_entry(root: spack.spec.Spec, sha256: Dict[str, str]) -> dict:
     to install for it."""
     spec_str = root.format("{name}{@version} platform={platform} target={target}")
     if root.name == "clingo-bootstrap":
-        # libstdc++ is linked statically, and the interpreter of the host loads the module
         spec_str += f" +python ^python@{root['python'].version.up_to(2)}"
-        nodes: List[spack.spec.Spec] = [root]
-    else:
-        nodes = list(root.traverse(order="post", deptype=dt.LINK | dt.RUN))
-    binaries = [(s.name, s.dag_hash(), sha256[s.dag_hash()]) for s in nodes if not s.external]
+    binaries = [
+        (s.name, s.dag_hash(), sha256[s.dag_hash()])
+        for s in root.traverse(order="post", deptype=dt.LINK | dt.RUN)
+        # The interpreter of the host imports clingo, without a venv
+        if not s.external and s.name != "python-venv"
+    ]
     return {"spec": spec_str, "binaries": binaries}
 
 
