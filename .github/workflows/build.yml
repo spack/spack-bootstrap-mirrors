@@ -1,0 +1,243 @@
+name: build
+
+# Builds clingo and GnuPG, and collects them in one build cache with the
+# metadata Spack needs to bootstrap from it. A v* tag also publishes the build cache
+# to GitHub Packages and drafts a release.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SPACK_COMMIT: eb1c975907f4bd476e26da4b795a9d2ed3e53e97
+  PACKAGES_COMMIT: 1295ec0a78a69f64cf2e021361a43ad9fdbcc8c4
+  # ghcr.io/spack/linux-gnu:2026-11-30-46525557175 (https://github.com/spack/gitlab-runners)
+  LINUX_IMAGE: ghcr.io/spack/linux-gnu@sha256:645655e2cf820899b559e9ab67f4dcb2f225e6262b343bf7d7530e32363d5981
+  # Where a release is published
+  OCI_MIRROR: oci://ghcr.io/${{ github.repository_owner }}/bootstrap-buildcache-${{ github.ref_name }}
+  SPACK_COLOR: always
+  PYTHONUNBUFFERED: 1
+
+jobs:
+  linux:
+    name: linux (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - {arch: x86_64, runner: ubuntu-24.04}
+        - {arch: aarch64, runner: ubuntu-24.04-arm}
+    permissions:
+      packages: write  # only the release step gets the token
+    steps:
+    - &checkout
+      name: Check out this repository, Spack and spack-packages
+      run: |
+        checkout() {
+          git init -q "$1"
+          git -C "$1" fetch -q --depth 1 "https://github.com/$2.git" "$3"
+          git -C "$1" checkout -q FETCH_HEAD
+        }
+        checkout . "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+        # Not in ./spack: with Python 3.11 and older, the subprocesses of Spack on
+        # macOS would import that directory as the spack package.
+        checkout spack-core spack/spack "$SPACK_COMMIT"
+        checkout spack-packages spack/spack-packages "$PACKAGES_COMMIT"
+        echo "$PWD/spack-core/bin" >> "$GITHUB_PATH"
+        spack-core/bin/spack repo set --destination "$PWD/spack-packages" builtin
+
+    - name: Build
+      run: |
+        mkdir build
+        docker run --rm -e SPACK_COLOR -e PYTHONUNBUFFERED \
+          -v "$PWD/spack-core:/spack:ro" -v "$PWD/spack-packages:/spack-packages:ro" \
+          -v "$PWD/linux:/linux:ro" -v "$PWD/build:/build" \
+          "$LINUX_IMAGE" /linux/build.sh
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: mirror-linux-${{ matrix.arch }}
+        path: build/mirror
+        if-no-files-found: error
+
+    - name: Push to GitHub Packages
+      if: startsWith(github.ref, 'refs/tags/v')
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        docker run --rm -e SPACK_COLOR -e PYTHONUNBUFFERED -e GITHUB_ACTOR -e GITHUB_TOKEN -e OCI_MIRROR \
+          -e SPACK_ENV=/build/env -e SPACK_DISABLE_LOCAL_CONFIG=1 -e SPACK_USER_CACHE_PATH=/tmp/spack \
+          -v "$PWD/spack-core:/spack:ro" -v "$PWD/spack-packages:/spack-packages:ro" \
+          -v "$PWD/push.sh:/push.sh:ro" -v "$PWD/build:/build" \
+          "$LINUX_IMAGE" sh -c 'PATH="/spack/bin:$PATH" /push.sh'
+
+  macos-clingo:
+    name: clingo (${{ matrix.runner }}, python ${{ matrix.python }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-15]
+        python: ['3.8', '3.9', '3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
+    permissions:
+      packages: write  # only the release step gets the token
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11'
+      PYTHON_VERSION: ${{ matrix.python }}
+    steps:
+    - *checkout
+    # See https://github.com/actions/setup-python/issues/960
+    - name: Workaround for broken Python versions from setup-python
+      run: brew install gettext zlib
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ matrix.python }}
+
+    - &configure-macos
+      name: Configure Spack
+      run: |
+        spack config add "config:install_tree:padded_length:256"
+        spack config add "packages:all:prefer:[target=$(spack arch --family --target)]"
+
+    - name: Build
+      run: |
+        brew install bison
+        PATH="$(brew --prefix bison)/bin:$PATH"
+        spack external find cmake bison
+        spack external find --not-buildable --path "$pythonLocation/bin" python
+        spack install "clingo-bootstrap@spack +optimized ~docs ^python@$PYTHON_VERSION"
+        spack buildcache push --unsigned --without-build-dependencies ./mirror clingo-bootstrap
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: mirror-${{ matrix.runner }}-clingo-${{ matrix.python }}
+        path: mirror
+        if-no-files-found: error
+
+    - name: Push to GitHub Packages
+      if: startsWith(github.ref, 'refs/tags/v')
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: ./push.sh clingo-bootstrap
+
+  macos-gnupg:
+    name: gnupg (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-15]
+    permissions:
+      packages: write  # only the release step gets the token
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11'
+    steps:
+    - *checkout
+    - *configure-macos
+    - name: Build
+      run: |
+        brew install gawk perl
+        # Without internationalization: libintl of the runner would be linked otherwise.
+        git -C spack-packages apply "$PWD/macos/gnupg.patch"
+        spack external find --not-buildable gawk perl
+        spack install gnupg
+        spack buildcache push --unsigned --without-build-dependencies ./mirror gnupg
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: mirror-${{ matrix.runner }}-gnupg
+        path: mirror
+        if-no-files-found: error
+
+    - name: Push to GitHub Packages
+      if: startsWith(github.ref, 'refs/tags/v')
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: ./push.sh gnupg
+
+  metadata:
+    needs: [linux, macos-clingo, macos-gnupg]
+    runs-on: ubuntu-24.04
+    steps:
+    - *checkout
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: mirror-*
+        path: bootstrap/mirror
+        merge-multiple: true
+
+    - name: Index the build cache and pin its binaries
+      run: |
+        spack buildcache update-index bootstrap/mirror
+        spack python metadata.py bootstrap/mirror bootstrap/metadata
+        cat bootstrap/metadata/metadata.yaml
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: bootstrap
+        path: bootstrap
+        if-no-files-found: error
+
+  test:
+    name: test (${{ matrix.runner }})
+    needs: metadata
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel, macos-15]
+    steps:
+    - *checkout
+    - &download
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: bootstrap
+        path: bootstrap
+    - name: Bootstrap Spack from the binaries
+      run: ./test.sh bootstrap/metadata
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write  # draft the release
+      packages: write  # index the build cache
+      id-token: write  # attest the release files
+      attestations: write  # attest the release files
+    steps:
+    - *checkout
+    - *download
+    - name: Index the build cache on GitHub Packages
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        spack mirror add --unsigned \
+          --oci-username-variable GITHUB_ACTOR --oci-password-variable GITHUB_TOKEN \
+          release "$OCI_MIRROR"
+        spack buildcache update-index release
+
+    - name: Release files
+      run: |
+        tarball="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/bootstrap-buildcache.tar.gz"
+        spack python metadata.py --url "$OCI_MIRROR" --tarball "$tarball" bootstrap/mirror release
+        tar -czf release/bootstrap-buildcache.tar.gz -C bootstrap/mirror .
+
+    - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-path: release/*
+
+    - name: Draft the release
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes release/*
