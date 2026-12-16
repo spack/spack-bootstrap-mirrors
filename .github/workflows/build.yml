@@ -20,8 +20,8 @@ concurrency:
 env:
   SPACK_COMMIT: eb1c975907f4bd476e26da4b795a9d2ed3e53e97
   PACKAGES_COMMIT: 1295ec0a78a69f64cf2e021361a43ad9fdbcc8c4
-  # ghcr.io/spack/linux-gnu:2026-11-30-46525557175 (https://github.com/spack/gitlab-runners)
-  LINUX_IMAGE: ghcr.io/spack/linux-gnu@sha256:645655e2cf820899b559e9ab67f4dcb2f225e6262b343bf7d7530e32363d5981
+  # ghcr.io/spack/linux-gnu:v2026-12-16 (https://github.com/spack/gitlab-runners)
+  LINUX_IMAGE: ghcr.io/spack/linux-gnu@sha256:5ab677b84fb1d4c02594e445362058c6a0277382288b206d41bce078deb9b93e
   # Where a release is published
   OCI_MIRROR: oci://ghcr.io/${{ github.repository_owner }}/bootstrap-buildcache-${{ github.ref_name }}
   SPACK_COLOR: always
