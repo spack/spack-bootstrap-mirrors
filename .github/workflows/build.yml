@@ -18,8 +18,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  SPACK_COMMIT: eb1c975907f4bd476e26da4b795a9d2ed3e53e97
-  PACKAGES_COMMIT: 1295ec0a78a69f64cf2e021361a43ad9fdbcc8c4
+  SPACK_COMMIT: 6c38664040d327578a049be67b8236d079a2bd0b
+  PACKAGES_COMMIT: 9abae04438175f78f4e2325bc05de80334d96ae0
   # ghcr.io/spack/linux-gnu:v2026-12-16 (https://github.com/spack/gitlab-runners)
   LINUX_IMAGE: ghcr.io/spack/linux-gnu@sha256:5ab677b84fb1d4c02594e445362058c6a0277382288b206d41bce078deb9b93e
   # Where a release is published
