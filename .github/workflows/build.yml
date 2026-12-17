@@ -88,7 +88,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-        - {arch: x86_64, runner: macos-15-intel}
         - {arch: aarch64, runner: macos-15}
     permissions:
       packages: write  # only the release step gets the token
@@ -97,9 +96,9 @@ jobs:
     steps:
     - *checkout
 
-    # Apple Clang searches /usr/local/include and /usr/local/lib, where the Intel
-    # runners have Homebrew.
-    - name: Hide Homebrew from the compiler
+    # Apple Clang searches /usr/local/include and /usr/local/lib, where the runners
+    # may have software installed.
+    - name: Hide /usr/local from the compiler
       run: |
         for dir in /usr/local/include /usr/local/lib; do
           if [ -e "$dir" ]; then sudo mv "$dir" "$dir.hidden"; fi
@@ -165,7 +164,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel, macos-15]
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
     steps:
     - *checkout
     - &download
