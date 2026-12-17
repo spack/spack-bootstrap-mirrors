@@ -6,4 +6,12 @@ set -eu
 spack mirror add --unsigned \
   --oci-username-variable GITHUB_ACTOR --oci-password-variable GITHUB_TOKEN \
   release "$OCI_MIRROR"
-spack buildcache push --without-build-dependencies release "$@"
+
+# The first pushes of a release create its package, and GitHub Packages can refuse
+# some of their concurrent uploads meanwhile. Specs already pushed are skipped.
+for attempt in 1 2 3; do
+  spack buildcache push --without-build-dependencies release "$@" && exit 0
+  echo "Push attempt $attempt failed" >&2
+  sleep 30
+done
+exit 1
