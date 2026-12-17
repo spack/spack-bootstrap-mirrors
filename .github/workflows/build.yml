@@ -81,92 +81,62 @@ jobs:
           -v "$PWD/push.sh:/push.sh:ro" -v "$PWD/build:/build" \
           "$LINUX_IMAGE" sh -c 'PATH="/spack/bin:$PATH" /push.sh'
 
-  macos-clingo:
-    name: clingo (${{ matrix.runner }}, python ${{ matrix.python }})
+  macos:
+    name: macos (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15-intel, macos-15]
-        python: ['3.8', '3.9', '3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
-    permissions:
-      packages: write  # only the release step gets the token
-    env:
-      MACOSX_DEPLOYMENT_TARGET: '11'
-      PYTHON_VERSION: ${{ matrix.python }}
-    steps:
-    - *checkout
-    # See https://github.com/actions/setup-python/issues/960
-    - name: Workaround for broken Python versions from setup-python
-      run: brew install gettext zlib
-    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-      with:
-        python-version: ${{ matrix.python }}
-
-    - &configure-macos
-      name: Configure Spack
-      run: |
-        spack config add "config:install_tree:padded_length:256"
-        spack config add "packages:all:prefer:[target=$(spack arch --family --target)]"
-
-    - name: Build
-      run: |
-        brew install bison
-        PATH="$(brew --prefix bison)/bin:$PATH"
-        spack external find cmake bison
-        spack external find --not-buildable --path "$pythonLocation/bin" python
-        spack install "clingo-bootstrap@spack +optimized ~docs ^python@$PYTHON_VERSION"
-        spack buildcache push --unsigned --without-build-dependencies ./mirror clingo-bootstrap
-
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: mirror-${{ matrix.runner }}-clingo-${{ matrix.python }}
-        path: mirror
-        if-no-files-found: error
-
-    - name: Push to GitHub Packages
-      if: startsWith(github.ref, 'refs/tags/v')
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: ./push.sh clingo-bootstrap
-
-  macos-gnupg:
-    name: gnupg (${{ matrix.runner }})
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-15-intel, macos-15]
+        include:
+        - {arch: x86_64, runner: macos-15-intel}
+        - {arch: aarch64, runner: macos-15}
     permissions:
       packages: write  # only the release step gets the token
     env:
       MACOSX_DEPLOYMENT_TARGET: '11'
     steps:
     - *checkout
-    - *configure-macos
+
+    # Apple Clang searches /usr/local/include and /usr/local/lib, where the Intel
+    # runners have Homebrew.
+    - name: Hide Homebrew from the compiler
+      run: |
+        for dir in /usr/local/include /usr/local/lib; do
+          if [ -e "$dir" ]; then sudo mv "$dir" "$dir.hidden"; fi
+        done
+
     - name: Build
       run: |
-        brew install gawk perl
-        # Without internationalization: libintl of the runner would be linked otherwise.
-        git -C spack-packages apply "$PWD/macos/gnupg.patch"
-        spack external find --not-buildable gawk perl
-        spack install gnupg
-        spack buildcache push --unsigned --without-build-dependencies ./mirror gnupg
+        env -i HOME="$HOME" TMPDIR="$RUNNER_TEMP" SPACK_COLOR="$SPACK_COLOR" \
+          PYTHONUNBUFFERED=1 MACOSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
+          SPACK_PYTHON=/usr/bin/python3 PATH="$PWD/spack-core/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+          macos/build.sh
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: linkage-macos-${{ matrix.arch }}
+        path: build/linkage.txt
 
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: mirror-${{ matrix.runner }}-gnupg
-        path: mirror
+        name: mirror-macos-${{ matrix.arch }}
+        path: build/mirror
         if-no-files-found: error
 
     - name: Push to GitHub Packages
       if: startsWith(github.ref, 'refs/tags/v')
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: ./push.sh gnupg
+      run: |
+        env -i HOME="$HOME" SPACK_COLOR="$SPACK_COLOR" PYTHONUNBUFFERED=1 \
+          GITHUB_ACTOR="$GITHUB_ACTOR" GITHUB_TOKEN="$GITHUB_TOKEN" OCI_MIRROR="$OCI_MIRROR" \
+          SPACK_ENV="$PWD/build/env" SPACK_DISABLE_LOCAL_CONFIG=1 SPACK_USER_CACHE_PATH="$PWD/build/cache" \
+          SPACK_PYTHON=/usr/bin/python3 PATH="$PWD/spack-core/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+          ./push.sh
 
   metadata:
-    needs: [linux, macos-clingo, macos-gnupg]
+    needs: [linux, macos]
     runs-on: ubuntu-24.04
     steps:
     - *checkout
