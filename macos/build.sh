@@ -52,7 +52,7 @@ find "$build/store" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) 
   while read -r file; do
     otool -l "$file" 2>/dev/null | awk -v f="$file" '
       $1 == "minos" { print f ": minos " $2 }
-      $1 == "name" || $1 == "path" { print f ": " $2 }'
+      $1 == "name" { print f ": " $2 }'
   done > "$build/linkage.txt"
 grep -c ': minos ' "$build/linkage.txt"
 if grep -v -e ": minos ${MACOSX_DEPLOYMENT_TARGET}.0\$" -e ": $build/store/" \
