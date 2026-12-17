@@ -13,7 +13,7 @@ binaries built in this repository:
 Platform | Compatibility | Compiler | Architecture | Python
 ---------|---------------|----------|--------------|-------
 `linux`  | `glibc 2.28` or later | `GCC 14` | `x86_64`, `aarch64` | 3.6-3.15
-`darwin` | `macOS 11` or later | `Apple Clang` | `x86_64`, `aarch64` | 3.8-3.15
+`darwin` | `macOS 11` or later | `Apple Clang` | `aarch64` | 3.8-3.15
 
 `clingo` is a Python extension, so it is built once per Python version. It links
 `libstdc++` statically. `GnuPG` is built once per platform and architecture.
@@ -44,7 +44,7 @@ have to bootstrap, since the image already has `clingo`.
 [`macos/build.sh`](macos/build.sh) installs the environment
 [`macos/spack.yaml`](macos/spack.yaml) the same way, with Apple Clang and the SDK of
 Xcode on the runner. Everything else is built from source by Spack: the build runs
-with only the system directories on `PATH`, and with Homebrew's `/usr/local/include`
+with only the system directories on `PATH`, and with `/usr/local/include`
 and `/usr/local/lib` moved away, as Apple Clang searches those. It fails if a binary
 loads a library from outside the Spack store and the system, or targets a macOS newer
 than 11.
