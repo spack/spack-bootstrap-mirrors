@@ -41,10 +41,13 @@ have to bootstrap, since the image already has `clingo`.
 
 ### macOS
 
-The binaries are built on the runners, with the Python interpreters of
-`actions/setup-python` and a few build tools from Homebrew.
-[`macos/gnupg.patch`](macos/gnupg.patch) disables internationalization in `GnuPG`,
-so that it does not link to `libintl` of the runner.
+[`macos/build.sh`](macos/build.sh) installs the environment
+[`macos/spack.yaml`](macos/spack.yaml) the same way, with Apple Clang and the SDK of
+Xcode on the runner. Everything else is built from source by Spack: the build runs
+with only the system directories on `PATH`, and with Homebrew's `/usr/local/include`
+and `/usr/local/lib` moved away, as Apple Clang searches those. It fails if a binary
+loads a library from outside the Spack store and the system, or targets a macOS newer
+than 11.
 
 ## Build cache and metadata
 
@@ -72,7 +75,9 @@ Pushing a `v*` tag runs the same workflow, and in addition:
    cache, for `spack bootstrap mirror`), all with a
    [build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations).
 
-Publish the draft, and copy `metadata.yaml` to a directory of
+Push the tag with git rather than creating a release for it on GitHub: a release
+that already exists for the tag gets none of the files. Publish the draft, and copy
+`metadata.yaml` to a directory of
 [`share/spack/bootstrap`](https://github.com/spack/spack/tree/develop/share/spack/bootstrap)
 in Spack. Reviewers can check where it comes from with:
 
