@@ -36,7 +36,7 @@ pythons=$(spack --color=never find --format '{version} {prefix}' python)
 echo "$pythons" | while read -r version python; do
   spack external find --not-buildable --path "$python/bin" python
   spack remove "python@${version%.*}"
-  spack add "clingo-bootstrap@spack +optimized ~docs ^python@$version"
+  spack add "clingo-bootstrap@spack +optimized ~docs %python@$version"
 done
 
 spack concretize
