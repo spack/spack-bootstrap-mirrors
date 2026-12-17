@@ -32,6 +32,12 @@ spack:
       deprecation:
         allow:
         - severity: critical
+    # Python depends on gettext on macOS: without its optional features.
+    gettext:
+      variants: ~bzip2 ~curses ~git ~libxml2 ~tar ~xz
+    # gawk would add mpfr, texinfo and another gettext to build GnuPG.
+    awk:
+      require: [mawk]
     # re2c@3.1: needs python to build, so it would be built once per interpreter.
     re2c:
       prefer: ['@3.0']
